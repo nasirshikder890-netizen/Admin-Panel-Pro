@@ -1,0 +1,609 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Earning Admin Panel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8f9fa; }
+        .sidebar {
+            position: fixed; top: 0; left: 0; height: 100%; width: 260px; z-index: 40;
+            background-color: #1f2937; color: #e5e7eb;
+            transform: translateX(-100%); transition: transform 0.3s ease-in-out;
+        }
+        .sidebar.show { transform: translateX(0); }
+        .sidebar-overlay { display: none; position: fixed; inset: 0; background-color: rgba(0,0,0,0.6); z-index: 30; }
+        .sidebar.show + .sidebar-overlay { display: block; }
+        .sidebar a {
+            color: #aeb3c0; border-left: 4px solid transparent; transition: all 0.2s ease-in-out;
+        }
+        .sidebar a:hover { background-color: #374151; color: white; }
+        .sidebar a.active {
+            background: linear-gradient(90deg, rgba(67, 83, 255, 0.2), rgba(67, 83, 255, 0.01) 100%);
+            color: #ffffff; border-left-color: #4353ff; font-weight: 600;
+        }
+        .main-content { width: 100%; }
+        @media (min-width: 768px) {
+            .sidebar { position: static; transform: translateX(0); flex-shrink: 0; }
+            .sidebar-overlay, .mobile-header { display: none; }
+            .main-content-container { display: flex; }
+        }
+        .stat-card { background-color: white; border-radius: 0.75rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -2px rgba(0,0,0,0.05); border: 1px solid #e5e7eb; }
+        .page { display: none; }
+        .page.active { display: block; animation: fadeIn 0.5s; }
+        .btn { padding: 0.6rem 1.25rem; border-radius: 0.5rem; font-weight: 600; transition: all 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; }
+        .btn:active { transform: scale(0.97); }
+        .btn-primary { background-color: #4353ff; color: white; }
+        .btn-primary:hover { background-color: #3a48e0; }
+        .btn-success { background-color: #10b981; color: white; }
+        .btn-danger { background-color: #ef4444; color: white; }
+        .btn-warning { background-color: #f59e0b; color: white; }
+        .btn-secondary { background-color: #6b7280; color: white; }
+        .btn-outline { background-color: transparent; border: 1px solid #d1d5db; color: #374151; }
+        .btn-outline:hover { background-color: #f3f4f6; }
+
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 1rem 1.25rem; text-align: left; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+        th { background-color: #f9fafb; font-weight: 600; color: #4b5563; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; }
+        tbody tr:hover { background-color: #f9fafb; }
+        
+        .modal-backdrop, .confirm-backdrop {
+            position: fixed; inset: 0; z-index: 50;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s;
+        }
+        .modal-backdrop.show, .confirm-backdrop.show { opacity: 1; visibility: visible; }
+        .modal-content, .confirm-content {
+             transform: scale(0.95); transition: transform 0.3s;
+        }
+        .modal-backdrop.show .modal-content,
+        .confirm-backdrop.show .confirm-content {
+            transform: scale(1);
+        }
+
+        #toast-container { position: fixed; top: 1.5rem; right: 1.5rem; z-index: 100; display: flex; flex-direction: column; gap: 0.75rem; }
+        .toast {
+            display: flex; align-items: center; padding: 1rem 1.5rem; background-color: white;
+            border-radius: 0.5rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1);
+            border-left-width: 4px; transition: all 0.4s ease-in-out;
+            transform: translateX(120%);
+        }
+        .toast.show { transform: translateX(0); }
+        .toast.toast-success { border-color: #10b981; }
+        .toast.toast-error { border-color: #ef4444; }
+        .toast-icon { margin-right: 0.75rem; }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spinner { animation: spin 1s linear infinite; }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div id="app-container" class="hidden">
+        <!-- Mobile Header -->
+        <header class="mobile-header md:hidden sticky top-0 z-20 flex items-center justify-between p-4 bg-white shadow-sm">
+            <div class="flex items-center gap-2">
+                <i data-lucide="bar-chart-2" class="text-indigo-600"></i>
+                <h1 class="text-xl font-bold text-gray-800">Earning Admin</h1>
+            </div>
+            <button id="menu-toggle-btn"><i data-lucide="menu" class="w-6 h-6"></i></button>
+        </header>
+
+        <div class="main-content-container">
+            <!-- Sidebar -->
+            <aside class="sidebar">
+                <div class="p-6 text-2xl font-bold text-white flex items-center gap-3">
+                    <i data-lucide="bar-chart-2" class="text-indigo-400"></i>
+                    <span>Earning Admin</span>
+                </div>
+                <nav class="mt-8 flex flex-col">
+                    <a href="#" class="nav-link flex items-center py-3 px-6" data-page="dashboard-page" data-title="Dashboard"><i data-lucide="layout-dashboard" class="w-5 h-5 mr-4"></i>Dashboard</a>
+                    <a href="#" class="nav-link flex items-center py-3 px-6" data-page="users-page" data-title="Users"><i data-lucide="users" class="w-5 h-5 mr-4"></i>Users</a>
+                    <a href="#" class="nav-link flex items-center py-3 px-6" data-page="withdrawals-page" data-title="Withdrawals"><i data-lucide="dollar-sign" class="w-5 h-5 mr-4"></i>Withdrawals</a>
+                    <a href="#" class="nav-link flex items-center py-3 px-6" data-page="notifications-page" data-title="Notifications"><i data-lucide="send" class="w-5 h-5 mr-4"></i>Notifications</a>
+                    <a href="#" class="nav-link flex items-center py-3 px-6" data-page="settings-page" data-title="Settings"><i data-lucide="settings" class="w-5 h-5 mr-4"></i>Settings</a>
+                    <a href="#" id="admin-logout-btn" class="flex items-center py-3 px-6 mt-auto mb-4 text-red-400 hover:bg-red-500 hover:text-white"><i data-lucide="log-out" class="w-5 h-5 mr-4"></i>Logout</a>
+                </nav>
+            </aside>
+            <div class="sidebar-overlay"></div>
+
+            <!-- Main Content -->
+            <main class="main-content flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+                <h1 id="desktop-page-title" class="text-3xl font-bold mb-8 text-gray-800 hidden md:block">Dashboard</h1>
+                <!-- Dashboard Page -->
+                <div id="dashboard-page" class="page">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="stat-card p-6 flex items-start justify-between">
+                            <div>
+                                <h2 class="text-gray-500 text-lg font-medium">Total Users</h2>
+                                <p id="total-users" class="text-4xl font-bold mt-2 text-indigo-600">0</p>
+                            </div>
+                            <div class="p-3 bg-indigo-100 rounded-full"><i data-lucide="users" class="w-8 h-8 text-indigo-600"></i></div>
+                        </div>
+                        <div class="stat-card p-6 flex items-start justify-between">
+                            <div>
+                                <h2 class="text-gray-500 text-lg font-medium">Pending Withdrawals</h2>
+                                <p id="pending-withdrawals" class="text-4xl font-bold mt-2 text-amber-600">0</p>
+                            </div>
+                            <div class="p-3 bg-amber-100 rounded-full"><i data-lucide="dollar-sign" class="w-8 h-8 text-amber-600"></i></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Users Page -->
+                <div id="users-page" class="page">
+                    <div class="bg-white shadow-sm rounded-lg border border-gray-200 overflow-x-auto">
+                        <table class="min-w-full">
+                            <thead><tr><th>Name</th><th>Email</th><th>Balance (USD)</th><th>Status</th><th>Actions</th></tr></thead>
+                            <tbody id="users-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Withdrawals Page -->
+                <div id="withdrawals-page" class="page">
+                     <div class="bg-white shadow-sm rounded-lg border border-gray-200 overflow-x-auto">
+                        <table>
+                            <thead><tr><th>User Name</th><th>Amount</th><th>Method</th><th>Details</th><th>Requested At</th><th>Actions</th></tr></thead>
+                            <tbody id="withdrawals-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Notifications Page -->
+                <div id="notifications-page" class="page">
+                    <div class="stat-card p-8 w-full max-w-2xl mx-auto md:mx-0">
+                        <div class="mb-4">
+                            <label for="notification-title" class="block font-semibold mb-2 text-gray-700">Title</label>
+                            <input type="text" id="notification-title" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition">
+                        </div>
+                        <div class="mb-6">
+                            <label for="notification-message" class="block font-semibold mb-2 text-gray-700">Message</label>
+                            <textarea id="notification-message" rows="5" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition"></textarea>
+                        </div>
+                        <button id="send-notification-btn" class="btn btn-primary w-full text-base"><i data-lucide="send"></i>Send to All Users</button>
+                    </div>
+                </div>
+
+                <!-- Settings Page -->
+                <div id="settings-page" class="page">
+                    <div class="stat-card p-8 w-full max-w-4xl mx-auto md:mx-0 space-y-6">
+                        <div>
+                            <h3 class="text-xl font-bold mb-4">General Settings</h3>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div><label for="min-withdrawal" class="block font-semibold mb-2 text-gray-700">Minimum Withdrawal (USD)</label><input type="number" id="min-withdrawal" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition"></div>
+                                <div><label for="daily-ad-limit" class="block font-semibold mb-2 text-gray-700">Daily Ad Watch Limit</label><input type="number" id="daily-ad-limit" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition"></div>
+                                <div><label for="bdt-rate" class="block font-semibold mb-2 text-gray-700">1 USD to BDT Rate</label><input type="number" id="bdt-rate" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition"></div>
+                            </div>
+                        </div>
+                        <hr>
+                        <div>
+                            <h3 class="text-xl font-bold mb-4">Popup Ad Settings</h3>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                               <div><label for="popup-ad-cooldown" class="block font-semibold mb-2 text-gray-700">Cooldown (Hours)</label><input type="number" id="popup-ad-cooldown" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition"></div>
+                               <div><label for="popup-ad-daily-limit" class="block font-semibold mb-2 text-gray-700">Daily Limit</label><input type="number" id="popup-ad-daily-limit" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition"></div>
+                            </div>
+                        </div>
+                        <hr>
+                        <div>
+                            <h3 class="text-xl font-bold mb-4">Ad Reward Amounts (USD)</h3>
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                                <div><label for="reward-interstitial" class="block font-semibold mb-2 text-gray-700">Interstitial Ad</label><input type="number" step="0.001" id="reward-interstitial" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition"></div>
+                                <div><label for="reward-popup" class="block font-semibold mb-2 text-gray-700">Popup Ad</label><input type="number" step="0.001" id="reward-popup" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition"></div>
+                                <div><label for="reward-in-app" class="block font-semibold mb-2 text-gray-700">In-App Video</label><input type="number" step="0.001" id="reward-in-app" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition"></div>
+                                <div><label for="reward-mini-app" class="block font-semibold mb-2 text-gray-700">Mini App</label><input type="number" step="0.001" id="reward-mini-app" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition"></div>
+                            </div>
+                        </div>
+                        <hr>
+                        <div><label class="block font-semibold mb-2 text-gray-700">Payment Methods (comma-separated)</label><input type="text" id="payment-methods" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition" placeholder="e.g. bKash,Nagad,Rocket"></div>
+                        
+                        <button id="save-settings-btn" class="btn btn-primary w-full !mt-8 text-base"><i data-lucide="save"></i>Save Settings</button>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+    
+    <!-- Login View -->
+    <div id="admin-login-view" class="min-h-screen flex items-center justify-center bg-gray-100 p-4">
+        <div class="w-full max-w-md p-8 space-y-6 bg-white rounded-xl shadow-lg">
+            <div class="text-center">
+                <h1 class="text-3xl font-bold text-gray-900">Admin Panel Login</h1>
+                <p class="text-gray-500 mt-2">Please sign in to continue</p>
+            </div>
+            <input id="admin-email" type="email" placeholder="Admin Email" class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition">
+            <input id="admin-password" type="password" placeholder="Password" class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition">
+            <button id="admin-login-btn" class="w-full btn btn-primary text-base !py-3">Login</button>
+        </div>
+    </div>
+
+    <!-- Balance Management Modal -->
+    <div id="balance-modal" class="modal-backdrop">
+        <div class="modal-content bg-white rounded-lg shadow-xl p-6 w-full max-w-sm">
+            <h2 class="text-xl font-bold mb-4">Manage Balance</h2>
+            <p class="mb-2 text-gray-600">User: <span id="modal-user-name" class="font-semibold text-gray-800"></span></p>
+            <p class="mb-4 text-gray-600">Current Balance: <span id="modal-current-balance" class="font-semibold text-gray-800"></span></p>
+            <input type="number" id="balance-amount-input" placeholder="Amount in USD" class="w-full px-4 py-2 border rounded-lg mb-4 focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500 transition">
+            <div class="flex justify-end gap-3 mt-6">
+                <button id="modal-close-btn" class="btn btn-outline">Cancel</button>
+                <button id="modal-subtract-btn" class="btn btn-danger"><i data-lucide="minus"></i>Subtract</button>
+                <button id="modal-add-btn" class="btn btn-success"><i data-lucide="plus"></i>Add</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Confirmation Modal -->
+    <div id="confirm-modal" class="confirm-backdrop">
+        <div class="confirm-content bg-white rounded-lg shadow-xl p-6 w-full max-w-sm text-center">
+            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-yellow-100">
+                <i data-lucide="alert-triangle" class="h-6 w-6 text-yellow-600"></i>
+            </div>
+            <h3 class="text-lg leading-6 font-medium text-gray-900 mt-4" id="confirm-title">Are you sure?</h3>
+            <div class="mt-2">
+                <p class="text-sm text-gray-500" id="confirm-message">You won't be able to revert this.</p>
+            </div>
+            <div class="flex justify-center gap-4 mt-6">
+                <button id="confirm-cancel-btn" class="btn btn-outline">Cancel</button>
+                <button id="confirm-ok-btn" class="btn btn-danger">Confirm</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+    
+    <script type="module">
+        const firebaseConfig = {
+          apiKey: "AIzaSyBTyj8PVg1BYDUMWvuzHiQyMn5kDRtObKY",
+          authDomain: "earning-money-1fcf4.firebaseapp.com",
+          databaseURL: "https://earning-money-1fcf4-default-rtdb.firebaseio.com",
+          projectId: "earning-money-1fcf4",
+          storageBucket: "earning-money-1fcf4.appspot.com",
+          messagingSenderId: "573831797527",
+          appId: "1:573831797527:web:3b20a8ad2bc669aa6af552"
+        };
+        
+        const ADMIN_UIDS = ["Y1zVeu0ov4cBx1JDFH4pWgPbPNt2"];
+
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
+        import { getFirestore, collection, doc, getDoc, setDoc, updateDoc, query, where, onSnapshot, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const loginView = document.getElementById('admin-login-view');
+        const appContainer = document.getElementById('app-container');
+        const sidebar = document.querySelector('.sidebar');
+        const sidebarOverlay = document.querySelector('.sidebar-overlay');
+        const menuToggleBtn = document.getElementById('menu-toggle-btn');
+        const balanceModal = document.getElementById('balance-modal');
+        const confirmModal = document.getElementById('confirm-modal');
+        
+        let currentEditingUserId = null;
+        let confirmCallback = null;
+
+        // --- UI & Utility Functions ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const icon = type === 'success' ? `<i data-lucide="check-circle" class="w-6 h-6 text-green-500"></i>` : `<i data-lucide="x-circle" class="w-6 h-6 text-red-500"></i>`;
+            toast.className = `toast toast-${type}`;
+            toast.innerHTML = `<div class="toast-icon">${icon}</div><p class="font-semibold">${message}</p>`;
+            container.appendChild(toast);
+            lucide.createIcons();
+            
+            setTimeout(() => toast.classList.add('show'), 10);
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 400);
+            }, 3000);
+        }
+
+        function showConfirmation(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            confirmModal.classList.add('show');
+        }
+        
+        function setButtonLoading(button, isLoading) {
+            const icon = button.querySelector('i[data-lucide]');
+            if (isLoading) {
+                button.disabled = true;
+                button.dataset.originalIcon = icon ? icon.outerHTML : '';
+                button.innerHTML = `<i data-lucide="loader" class="spinner w-5 h-5"></i> ${button.textContent}`;
+                lucide.createIcons();
+            } else {
+                button.disabled = false;
+                const originalText = button.textContent.trim();
+                button.innerHTML = `${button.dataset.originalIcon || ''} ${originalText}`;
+                if (button.dataset.originalIcon) lucide.createIcons();
+            }
+        }
+        
+        window.onload = () => {
+            lucide.createIcons();
+            setupEventListeners();
+            onAuthStateChanged(auth, (user) => {
+                if (user && ADMIN_UIDS.includes(user.uid)) {
+                    loginView.style.display = 'none';
+                    appContainer.classList.remove('hidden');
+                    navigateTo('dashboard-page', 'Dashboard');
+                    loadDashboardData();
+                    loadUsers();
+                    loadWithdrawals();
+                    loadSettings();
+                } else {
+                    loginView.style.display = 'flex';
+                    appContainer.classList.add('hidden');
+                }
+            });
+        };
+        
+        function closeSidebar() { sidebar.classList.remove('show'); }
+
+        function navigateTo(pageId, pageTitle) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+            
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.remove('active');
+                if (link.dataset.page === pageId) link.classList.add('active');
+            });
+
+            // For Mobile View: page-title is not available, but let's keep it safe
+            const mobileTitleEl = document.getElementById('page-title');
+            if (mobileTitleEl) mobileTitleEl.textContent = pageTitle;
+            
+            document.getElementById('desktop-page-title').textContent = pageTitle;
+            closeSidebar();
+        }
+
+        function setupEventListeners() {
+            document.getElementById('admin-login-btn').addEventListener('click', handleAdminLogin);
+            document.getElementById('admin-logout-btn').addEventListener('click', () => signOut(auth));
+            document.getElementById('save-settings-btn').addEventListener('click', saveSettings);
+            document.getElementById('send-notification-btn').addEventListener('click', sendNotification);
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.addEventListener('click', (e) => { e.preventDefault(); navigateTo(link.dataset.page, link.dataset.title); });
+            });
+            menuToggleBtn.addEventListener('click', () => sidebar.classList.toggle('show'));
+            sidebarOverlay.addEventListener('click', closeSidebar);
+            
+            // Modals
+            document.getElementById('modal-close-btn').addEventListener('click', () => balanceModal.classList.remove('show'));
+            document.getElementById('modal-add-btn').addEventListener('click', () => handleBalanceUpdate('add'));
+            document.getElementById('modal-subtract-btn').addEventListener('click', () => handleBalanceUpdate('subtract'));
+            
+            document.getElementById('confirm-cancel-btn').addEventListener('click', () => confirmModal.classList.remove('show'));
+            document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+                if (confirmCallback) confirmCallback();
+                confirmModal.classList.remove('show');
+            });
+        }
+
+        async function handleAdminLogin() {
+            const email = document.getElementById('admin-email').value;
+            const password = document.getElementById('admin-password').value;
+            const button = document.getElementById('admin-login-btn');
+            setButtonLoading(button, true);
+            try {
+                const userCredential = await signInWithEmailAndPassword(auth, email, password);
+                if (!ADMIN_UIDS.includes(userCredential.user.uid)) {
+                    await signOut(auth);
+                    showToast("You are not authorized to access this panel.", "error");
+                }
+            } catch (error) { showToast(error.message, "error"); }
+            finally { setButtonLoading(button, false); }
+        }
+
+        // --- Data Loading Functions ---
+        function loadDashboardData() {
+            onSnapshot(collection(db, "users"), snap => { document.getElementById('total-users').textContent = snap.size; });
+            onSnapshot(query(collection(db, "withdrawals"), where("status", "==", "pending")), snap => { document.getElementById('pending-withdrawals').textContent = snap.size; });
+        }
+
+        function loadUsers() {
+            const usersTableBody = document.getElementById('users-table-body');
+            onSnapshot(collection(db, "users"), (snapshot) => {
+                usersTableBody.innerHTML = '';
+                 if (snapshot.empty) {
+                    usersTableBody.innerHTML = '<tr><td colspan="5" class="text-center text-gray-500 py-8">No users found.</td></tr>';
+                    return;
+                }
+                snapshot.forEach(doc => {
+                    const user = doc.data();
+                    const isBlocked = user.isBlocked || false;
+                    const balance = (user.balance || 0).toFixed(4);
+                    const row = `<tr>
+                        <td class="font-semibold">${user.name || 'N/A'}</td>
+                        <td class="text-gray-600">${user.email}</td>
+                        <td class="font-semibold">$${balance}</td>
+                        <td><span class="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${isBlocked ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}">${isBlocked ? 'Blocked' : 'Active'}</span></td>
+                        <td class="flex items-center gap-2 flex-wrap">
+                            <button class="btn text-xs btn-outline" onclick="window.openBalanceModal('${doc.id}', '${user.name || user.email}', ${balance})"><i data-lucide="edit"></i>Manage</button>
+                            <button class="btn text-xs ${isBlocked ? 'btn-success' : 'btn-danger'}" onclick="window.toggleBlockUser('${doc.id}', ${isBlocked})">${isBlocked ? '<i data-lucide="check-circle"></i>Unblock' : '<i data-lucide="slash"></i>Block'}</button>
+                        </td>
+                    </tr>`;
+                    usersTableBody.innerHTML += row;
+                });
+                lucide.createIcons();
+            });
+        }
+        
+        function loadWithdrawals() {
+            const withdrawalsTableBody = document.getElementById('withdrawals-table-body');
+            const q = query(collection(db, "withdrawals"), where("status", "==", "pending"));
+            onSnapshot(q, (snapshot) => {
+                withdrawalsTableBody.innerHTML = '';
+                 if (snapshot.empty) {
+                    withdrawalsTableBody.innerHTML = '<tr><td colspan="6" class="text-center text-gray-500 py-8">No pending requests.</td></tr>';
+                    return;
+                }
+                snapshot.forEach(docSnap => {
+                    const request = docSnap.data();
+                    const requestedDate = request.requestedAt?.toDate().toLocaleString() || 'N/A';
+                    const row = `<tr>
+                        <td>${request.userName || 'N/A'}</td><td class="font-semibold">$${request.amount}</td><td>${request.method}</td>
+                        <td>${request.paymentDetail || 'N/A'}</td><td>${requestedDate}</td>
+                        <td class="flex flex-col sm:flex-row gap-2">
+                            <button class="btn btn-success text-xs" onclick="window.handleWithdrawal('${docSnap.id}', 'approved')"><i data-lucide="check"></i>Approve</button>
+                            <button class="btn btn-danger text-xs" onclick="window.handleWithdrawal('${docSnap.id}', 'rejected')"><i data-lucide="x"></i>Reject</button>
+                        </td>
+                    </tr>`;
+                    withdrawalsTableBody.innerHTML += row;
+                });
+                lucide.createIcons();
+            });
+        }
+        
+        async function loadSettings() {
+            const configRef = doc(db, "config", "main");
+            try {
+                const docSnap = await getDoc(configRef);
+                if (docSnap.exists()) {
+                    const config = docSnap.data();
+                    document.getElementById('min-withdrawal').value = config.minWithdrawal || '';
+                    document.getElementById('bdt-rate').value = config.bdtRate || '';
+                    document.getElementById('daily-ad-limit').value = config.dailyAdLimit || '';
+                    document.getElementById('popup-ad-cooldown').value = config.popupAdCooldownHours || '';
+                    document.getElementById('popup-ad-daily-limit').value = config.popupAdDailyLimit || '';
+                    document.getElementById('payment-methods').value = (config.paymentMethods || []).join(',');
+                    
+                    if(config.rewards) {
+                        document.getElementById('reward-interstitial').value = config.rewards.interstitial || '';
+                        document.getElementById('reward-popup').value = config.rewards.popup || '';
+                        document.getElementById('reward-in-app').value = config.rewards.inApp || '';
+                        document.getElementById('reward-mini-app').value = config.rewards.miniApp || '';
+                    }
+                }
+            } catch (e) { showToast(`Error loading settings: ${e.message}`, 'error'); }
+        }
+
+        // --- Action Handlers ---
+        window.openBalanceModal = (userId, userName, currentBalance) => {
+            currentEditingUserId = userId;
+            document.getElementById('modal-user-name').textContent = userName;
+            document.getElementById('modal-current-balance').textContent = `$${currentBalance}`;
+            document.getElementById('balance-amount-input').value = '';
+            balanceModal.classList.add('show');
+        };
+        
+        async function handleBalanceUpdate(operation) {
+            const amountInput = document.getElementById('balance-amount-input');
+            const amount = parseFloat(amountInput.value);
+
+            if (!currentEditingUserId || isNaN(amount) || amount <= 0) {
+                showToast("Please enter a valid positive amount.", "error"); return;
+            }
+            
+            const button = document.getElementById(operation === 'add' ? 'modal-add-btn' : 'modal-subtract-btn');
+            setButtonLoading(button, true);
+
+            const userRef = doc(db, "users", currentEditingUserId);
+            try {
+                const userSnap = await getDoc(userRef);
+                if (!userSnap.exists()) { showToast("User not found.", "error"); return; }
+
+                const currentBalance = userSnap.data().balance || 0;
+                let newBalance;
+
+                if (operation === 'add') newBalance = currentBalance + amount;
+                else if (operation === 'subtract') {
+                    if (amount > currentBalance) { showToast("Cannot subtract more than the current balance.", "error"); return; }
+                    newBalance = currentBalance - amount;
+                } else return;
+                
+                await updateDoc(userRef, { balance: newBalance });
+                showToast(`Balance updated successfully!`, "success");
+                balanceModal.classList.remove('show');
+                currentEditingUserId = null;
+
+            } catch (error) { showToast(`Error updating balance: ${error.message}`, "error"); }
+            finally { setButtonLoading(button, false); }
+        }
+        
+        window.toggleBlockUser = async (userId, isBlocked) => {
+            const action = isBlocked ? 'unblock' : 'block';
+            showConfirmation(`Confirm ${action}`, `Are you sure you want to ${action} this user?`, async () => {
+                try {
+                    await updateDoc(doc(db, "users", userId), { isBlocked: !isBlocked });
+                    showToast(`User has been successfully ${action}ed.`, "success");
+                } catch (error) { showToast(`Error: ${error.message}`, "error"); }
+            });
+        };
+
+        window.handleWithdrawal = async (requestId, newStatus) => {
+            showConfirmation(`Confirm ${newStatus}`, `Are you sure you want to ${newStatus} this request?`, async () => {
+                const requestRef = doc(db, "withdrawals", requestId);
+                try {
+                    if (newStatus === 'rejected') {
+                        const requestSnap = await getDoc(requestRef);
+                        if (requestSnap.exists()) {
+                            const requestData = requestSnap.data();
+                            const userRef = doc(db, "users", requestData.userId);
+                            const userSnap = await getDoc(userRef);
+                            if(userSnap.exists()){
+                               const currentBalance = userSnap.data().balance || 0;
+                               await updateDoc(userRef, { balance: currentBalance + requestData.amount });
+                            }
+                        }
+                    }
+                    await updateDoc(requestRef, { status: newStatus });
+                    showToast(`Request has been ${newStatus}.`, "success");
+                } catch (error) { showToast(`Error: ${error.message}`, "error"); }
+            });
+        };
+
+        async function sendNotification() {
+            const title = document.getElementById('notification-title').value;
+            const message = document.getElementById('notification-message').value;
+            if (!title || !message) { showToast("Title and message are both required.", "error"); return; }
+            
+            const button = document.getElementById('send-notification-btn');
+            setButtonLoading(button, true);
+
+            try {
+                await addDoc(collection(db, "notifications"), { title, message, createdAt: serverTimestamp() });
+                showToast("Notification sent to all users!", "success");
+                document.getElementById('notification-title').value = '';
+                document.getElementById('notification-message').value = '';
+            } catch (error) { showToast(`Error: ${error.message}`, "error"); }
+            finally { setButtonLoading(button, false); }
+        }
+
+        async function saveSettings() {
+            const settingsData = {
+                minWithdrawal: parseFloat(document.getElementById('min-withdrawal').value) || 0,
+                bdtRate: parseFloat(document.getElementById('bdt-rate').value) || 0,
+                dailyAdLimit: parseInt(document.getElementById('daily-ad-limit').value) || 0,
+                popupAdCooldownHours: parseFloat(document.getElementById('popup-ad-cooldown').value) || 2,
+                popupAdDailyLimit: parseInt(document.getElementById('popup-ad-daily-limit').value) || 5,
+                paymentMethods: document.getElementById('payment-methods').value.split(',').map(s => s.trim()).filter(Boolean),
+                rewards: {
+                    interstitial: parseFloat(document.getElementById('reward-interstitial').value) || 0,
+                    popup: parseFloat(document.getElementById('reward-popup').value) || 0,
+                    inApp: parseFloat(document.getElementById('reward-in-app').value) || 0,
+                    miniApp: parseFloat(document.getElementById('reward-mini-app').value) || 0
+                }
+            };
+            
+            const button = document.getElementById('save-settings-btn');
+            setButtonLoading(button, true);
+
+            try {
+                await setDoc(doc(db, "config", "main"), settingsData, { merge: true });
+                showToast("Settings saved successfully!", "success");
+            } catch (error) { showToast(`Error saving settings: ${error.message}`, "error"); }
+            finally { setButtonLoading(button, false); }
+        }
+    </script>
+</body>
+</html>
